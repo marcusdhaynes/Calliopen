@@ -1,9 +1,11 @@
 name: Native builds
 on:
   workflow_dispatch:
+  pull_request:
+    paths: ["package.json", "src-tauri/**", ".github/workflows/native.yml"]
   push:
     branches: [main]
-    paths: ["src-tauri/**", ".github/workflows/native.yml"]
+    paths: ["package.json", "src-tauri/**", ".github/workflows/native.yml"]
 jobs:
   desktop:
     strategy:
@@ -53,5 +55,6 @@ jobs:
       - run: npm run android:build
       - uses: actions/upload-artifact@v4
         with:
-          name: Calliopen-Android
+          name: Calliopen-Android-CI-candidate
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
