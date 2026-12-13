@@ -10,6 +10,7 @@ interface HeaderProps {
   onToggleTheme: () => void;
   user: any;
   onLogin: () => void;
+  onOpenSomnielLogin?: () => void;
   onOpenBackend: () => void;
   onCloseBackend?: () => void;
   isBackendOpen?: boolean;
@@ -20,6 +21,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleTheme, 
   user, 
   onLogin,
+  onOpenSomnielLogin,
   onOpenBackend,
   onCloseBackend,
   isBackendOpen
@@ -47,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         <ProfileIcon 
           photoURL={user?.photoURL} 
-          onClick={user ? (isBackendOpen ? onCloseBackend : onOpenBackend) : onLogin} 
+          onClick={onOpenSomnielLogin ?? (user ? (isBackendOpen ? onCloseBackend : onOpenBackend) : onLogin)} 
         />
       </div>
     </header>
