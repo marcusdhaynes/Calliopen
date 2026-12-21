@@ -1,0 +1,64 @@
+{
+ "schema": "sur-container-config/2",
+ "appId": "calliopen",
+ "name": "Calliopen",
+ "repo": "marcusdhaynes/Calliopen",
+ "channel": "stable",
+ "keyId": "somniel-sur-2026-1",
+ "publicKey": "pinned in container from core/src/pinned-keys.js (somniel-sur-2026-1); never fetched",
+ "manifestUrl": "https://marcusdhaynes.github.io/Calliopen/sur/stable.json",
+ "blobBaseUrl": "https://marcusdhaynes.github.io/Calliopen/sur/objects/",
+ "hostingStatus": "PROPOSED, not live-verified \u2014 Pages URL + ETag/304 are parent browser gates; some apps deploy elsewhere (DreamHost) and may need sur/ there instead",
+ "entrypoint": "index.html",
+ "minNativeVersion": "0.1.0",
+ "bridge": {
+  "min": 1,
+  "max": 1
+ },
+ "health": {
+  "timeoutMs": 8000,
+  "requiredChecks": [
+   "booted",
+   "first-render"
+  ]
+ },
+ "update": {
+  "minIntervalHours": 6,
+  "triggers": [
+   "launch",
+   "resume",
+   "manual"
+  ],
+  "backgroundPolling": false,
+  "etag": true,
+  "meteredSmallBytes": 2097152,
+  "largeBytes": 26214400,
+  "activate": "next-launch",
+  "rollback": "previous verified slot + quarantine",
+  "web": "no-op, never ribbon"
+ },
+ "bundle": {
+  "include": [
+   "dist"
+  ],
+  "stripPrefix": "dist/",
+  "exclude": [],
+  "note": "vite build, base './' when GITHUB_PAGES unset (verified vite.config.ts) \u2014 container build must NOT set GITHUB_PAGES=/Calliopen/. backend/, server.ts, firebase config sources, updates/ out (builder forbids server.*)."
+ },
+ "buildCommand": "npm ci && npm run build:web",
+ "shellToday": "Tauri src-tauri/ (Cargo.toml, capabilities, tauri.conf.json verified GitHub 2026-12-21) + React/Vite; no gen/android or gen/ios seen in src-tauri listing",
+ "android": "Tauri Android NOT initialized \u2014 new gen/android + keystore wiring",
+ "desktop": "existing Tauri",
+ "blockers": [
+  "SECURITY: vite.config.ts defines process.env.GEMINI_API_KEY from env \u2014 a CI build with that secret present would embed it in the signed bundle. Container CI must build with NO Gemini key (builder secret-scan is a backstop, not the control); AI features need server-managed route",
+  "dist size unmeasured (no clone, no npm install run here); first CI bundle job measures it",
+  "Firebase UID data + Somniel Login additive (Phase1); login in WebView/Tauri unproven",
+  "Google Fonts remote in index.html \u2014 offline fallback untested"
+ ],
+ "status": "uniform Pheme-pattern container staged 2026-12-21; NOT pushed/compiled/on-device",
+ "identity": {
+  "applicationId": "com.marcusdhaynes.calliopen",
+  "baseId": "com.marcusdhaynes.calliopen",
+  "note": "Existing Tauri identifier com.marcusdhaynes.calliopen (src-tauri/tauri.conf.json, live 2026-12-21); no applicationId in repo. Verify Dec 14 signed APK package/keystore before signed release."
+ }
+}

@@ -1,0 +1,11 @@
+app-id: com.marcusdhaynes.calliopen
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: calliopen
+finish-args: [--share=network, --socket=wayland, --socket=fallback-x11, --device=dri]
+modules:
+  - name: calliopen
+    buildsystem: simple
+    build-commands: [install -Dm755 calliopen /app/bin/calliopen]
+    sources: [{type: file, path: calliopen}] # CI-produced Tauri binary
