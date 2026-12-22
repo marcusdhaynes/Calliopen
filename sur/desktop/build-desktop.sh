@@ -27,8 +27,17 @@ npx tauri icon src-tauri/icons/icon.png || true
 npx tauri build --no-bundle
 cd ../..
 mkdir -p sur/desktop/dist
-EXE=sur/desktop-tauri/src-tauri/target/release/calliopen-sur
-[ -f "$EXE.exe" ] && EXE="$EXE.exe"
+# SUR-REPUBLISH-FIX: resolve Cargo bin OR Tauri productName.
+REL=sur/desktop-tauri/src-tauri/target/release
+EXE=""
+for cand in "$REL/calliopen-sur" "$REL/calliopen-sur.exe" "$REL/Calliopen" "$REL/Calliopen.exe"; do
+  [ -f "$cand" ] && { EXE="$cand"; break; }
+done
+if [ -z "$EXE" ]; then
+  echo "::error::built binary not found in $REL (looked for calliopen-sur/Calliopen); contents:"
+  ls -la "$REL" || true
+  exit 1
+fi
 ls -l "$EXE"
 case "$OS" in Linux) L=linux-x64;; Darwin) L=macos-$(uname -m);; *) L=windows-x64;; esac
 # Single-file portable: the web bundle is EMBEDDED in the binary
