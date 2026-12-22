@@ -19,8 +19,8 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: write  # create the release + tag
-  actions: write   # dispatch the sur-matrix workflow
+  contents: write   # create the release + tag
+  actions: write    # dispatch the sur-matrix workflow
 jobs:
   build:
     runs-on: ubuntu-latest
