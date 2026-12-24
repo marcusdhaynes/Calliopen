@@ -8,6 +8,8 @@ export const CURRENT_VERSION = '0.1.0'; // matches src-tauri/tauri.conf.json; CI
 export function isNativeApp(): boolean {
   // Web apps never show update prompts; native shells only (Tauri/Capacitor).
   if (typeof window === 'undefined') return false;
+  // Windows factory has no compatible signed desktop update channel; never offer an Android APK.
+  if (/Windows/i.test(window.navigator.userAgent)) return false;
   const w = window as any;
   return '__TAURI_INTERNALS__' in w || '__TAURI__' in w || w.Capacitor?.isNativePlatform?.() === true;
 }
