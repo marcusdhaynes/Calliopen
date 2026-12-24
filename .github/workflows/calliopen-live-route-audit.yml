@@ -44,6 +44,9 @@ jobs:
                       _,_,b=read(asset);seen[pathlib.PurePosixPath(urllib.parse.urlsplit(path).path).name]=sha(b)
                   normalize=lambda b: re.sub(rb'(?<=["\x27])(?:/Calliopen/|/calliopen/|/|\./)?assets/',b'ASSETS/',b)
                   print('ROUTE',url,status,end,'HTML SHA',sha(body),'exact',body==base,'normalized path-only HTML exact',normalize(body)==normalize(base),'asset match',seen==expected,'assets',seen)
+                  if '/calliopen/' in urllib.parse.urlsplit(end).path and not seen:
+                      text=body.decode(errors='replace')
+                      print('LOWER CASE public HTML redirect evidence:',[x.strip() for x in text.splitlines() if re.search(r'<title|http-equiv|location\.|window\.location|<iframe|calliopen\.com',x,re.I)][:12])
                   if seen==expected and normalize(body)!=normalize(base):
                       print('Other HTML difference (public app HTML, max 12 lines):',list(difflib.unified_diff(normalize(base).decode().splitlines(),normalize(body).decode().splitlines()))[:12])
               except Exception as e: print('ROUTE',url,type(e).__name__,str(e)[:220])
