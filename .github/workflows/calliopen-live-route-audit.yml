@@ -9,6 +9,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 53cefaa466e0e1cf720110d33f901822f68ed917
+          persist-credentials: false
+      - name: Read only exact source storage key and callback call-sites
+        run: |
+          git grep -n -E '(localStorage|sessionStorage|indexedDB|document\.cookie|caches\.open|serviceWorker|SESSION_KEY|PENDING_KEY|RETURN_PARAM|const CALLBACK)' -- src || true
       - name: Read actual linked case variants and compare exact public assets
         run: |
           python3 - <<'PY'
