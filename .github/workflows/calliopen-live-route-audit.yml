@@ -1,0 +1,50 @@
+name: Calliopen read-only exact public routes
+on:
+  push:
+    branches: [verify/calliopen-live-route-audit]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Read actual linked case variants and compare exact public assets
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,urllib.request,urllib.parse,re,difflib
+          from html.parser import HTMLParser
+          class Parser(HTMLParser):
+              def __init__(self): super().__init__(); self.assets=[]; self.links=[]
+              def handle_starttag(self,tag,attrs):
+                  d=dict(attrs)
+                  if tag=='script' and d.get('src'): self.assets.append(d['src'])
+                  if tag=='link' and d.get('rel')=='stylesheet' and d.get('href'): self.assets.append(d['href'])
+                  if tag=='a' and d.get('href'): self.links.append(d['href'])
+          def read(url):
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Calliopen-source-drift-audit/1.0'}),timeout=15) as r: return r.status,r.geturl(),r.read()
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          for url in ['https://www.somniel.com/projects/','https://somniel.com/projects/']:
+              try:
+                  status,end,body=read(url); p=Parser();p.feed(body.decode(errors='replace'))
+                  print('PROJECTS',url,status,end,'Calliopen links',list(dict.fromkeys(x for x in p.links if 'calliopen' in x.lower())))
+              except Exception as e: print(url,type(e).__name__,str(e)[:200])
+          canonical='https://marcusdhaynes.github.io/Calliopen/'
+          _,_,base=read(canonical)
+          assert sha(base)=='bb6b45b3d237f95375616b0bc0dd54d5967b7b962486a530b2cf599aeaf507cc'
+          expected={'index-BEPCdeuN.js':'c96c3d758224413a1466882d8b911c9e8339bccaa830b0cbf64219fccb47ff00','index-CsmPFn23.css':'d5e15338debdb4b7f3ca9fbe702a57cf11c995516acf9fafd2f1843b80dc92ca'}
+          for url in [canonical,'https://calliopen.com/','https://www.calliopen.com/','https://www.somniel.com/calliopen/','https://somniel.com/calliopen/','https://www.somniel.com/Calliopen/','https://somniel.com/Calliopen/']:
+              try:
+                  status,end,body=read(url); p=Parser(); p.feed(body.decode(errors='replace'))
+                  seen={}
+                  for path in p.assets:
+                      if '/assets/' not in path and not path.startswith('./assets/'): continue
+                      asset=urllib.parse.urljoin(end,path)
+                      if urllib.parse.urlsplit(asset).netloc!=urllib.parse.urlsplit(end).netloc:continue
+                      _,_,b=read(asset);seen[pathlib.PurePosixPath(urllib.parse.urlsplit(path).path).name]=sha(b)
+                  normalize=lambda b: re.sub(rb'(?<=["\x27])(?:/Calliopen/|/calliopen/|/|\./)?assets/',b'ASSETS/',b)
+                  print('ROUTE',url,status,end,'HTML SHA',sha(body),'exact',body==base,'normalized path-only HTML exact',normalize(body)==normalize(base),'asset match',seen==expected,'assets',seen)
+                  if seen==expected and normalize(body)!=normalize(base):
+                      print('Other HTML difference (public app HTML, max 12 lines):',list(difflib.unified_diff(normalize(base).decode().splitlines(),normalize(body).decode().splitlines()))[:12])
+              except Exception as e: print('ROUTE',url,type(e).__name__,str(e)[:220])
+          PY
