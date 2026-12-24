@@ -58,7 +58,7 @@ jobs:
             $job=Get-Api "repos/$env:REPO/actions/jobs/$jid"
             if ($job.run_id -ne 51538848737 -or $job.conclusion -ne 'success' -or $job.status -ne 'completed') { throw 'qualification job mismatch' }
             $local="$work/job-$jid.txt"
-            cmd.exe /d /s /c "gh api repos/$env:REPO/actions/jobs/$jid/logs > `"$local`""
+            cmd.exe /d /s /c "gh api --allow-escape-sequences repos/$env:REPO/actions/jobs/$jid/logs > `"$local`""
             if ($LASTEXITCODE) { throw 'job logs fetch failed' }
           }
           $native=Get-Content "$work/job-159282574298.txt" -Raw
@@ -71,7 +71,7 @@ jobs:
           if ($route.head_sha -ne 'db3e055aaa46967bbee8ae0e4ea0f056511fe71c' -or $route.conclusion -ne 'success') { throw 'route source parity audit mismatch' }
           $route_job=Get-Api "repos/$env:REPO/actions/jobs/159280154634"
           if ($route_job.run_id -ne 51538100836 -or $route_job.conclusion -ne 'success') { throw 'route parity job mismatch' }
-          cmd.exe /d /s /c "gh api repos/$env:REPO/actions/jobs/159280154634/logs > `"$work/route.txt`""
+          cmd.exe /d /s /c "gh api --allow-escape-sequences repos/$env:REPO/actions/jobs/159280154634/logs > `"$work/route.txt`""
           if ($LASTEXITCODE) { throw 'route audit logs fetch failed' }
           $routes=Get-Content "$work/route.txt" -Raw
           if ($routes -notmatch '(?m)^[0-9-]+T[0-9:.]+Z ROUTE https://calliopen\.com/ .*normalized path-only HTML exact True asset match True' -or $routes -notmatch '(?m)^[0-9-]+T[0-9:.]+Z ROUTE https://www\.calliopen\.com/ .*normalized path-only HTML exact True asset match True') { throw 'actual apex/www path-only parity evidence missing' }
