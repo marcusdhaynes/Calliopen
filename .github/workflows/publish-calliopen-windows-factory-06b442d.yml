@@ -1,0 +1,145 @@
+name: Publish exact independently qualified Calliopen Windows unsigned factory
+on:
+  push:
+    branches: [publish/calliopen-windows-factory-06b442d]
+    paths: [.github/workflows/publish-calliopen-windows-factory-06b442d.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: calliopen-windows-factory-v1.0.0-06b442d
+  cancel-in-progress: false
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: marcusdhaynes/Calliopen
+      SOURCE: 06b442dd5a8de055b3c89caa78038cea3a6a1a44
+      AUDIT: c3cc43cc1c3b413870d694f2ef938b85f481dca8
+      TAG: windows-factory-v1.0.0-06b442d
+      FILE: Calliopen-windows-x64-unsigned-portable.exe
+      SHA: fb42e5bb10d223801d04b22c0dca1e539c190d63835fe4830505bf9a1b14f1f7
+      BYTES: '3313152'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approval scope and positive prior qualification
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$REPO"
+          test "$GITHUB_REF" = refs/heads/publish/calliopen-windows-factory-06b442d
+          git merge-base --is-ancestor "$SOURCE" "$AUDIT"
+          git merge-base --is-ancestor "$AUDIT" HEAD
+          test "$(git diff --name-only "$AUDIT" HEAD)" = .github/workflows/publish-calliopen-windows-factory-06b442d.yml
+          gh api "repos/$REPO/actions/runs/51538848737" | jq -e --arg s "$SOURCE" '.id==51538848737 and .head_sha==$s and .head_branch=="verify/calliopen-windows-offline-factory" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/jobs/159282574298" | jq -e '.id==159282574298 and .run_id==51538848737 and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/runs/51540627734" | jq -e --arg s "$AUDIT" '.id==51540627734 and .head_sha==$s and .head_branch=="verify/calliopen-windows-factory-release-hold" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$REPO/actions/jobs/159288429777" | jq -e '.id==159288429777 and .run_id==51540627734 and .status=="completed" and .conclusion=="success"'
+          gh api --allow-escape-sequences "repos/$REPO/actions/jobs/159288429777/logs" > "$RUNNER_TEMP/audit-log.txt"
+          grep -Eq '^[0-9-]+T[0-9:.]+Z PASS independent actual EXE Authenticode=NotSigned' "$RUNNER_TEMP/audit-log.txt"
+      - name: Reverify both immutable artifacts and direct raw asset
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/calliopen-publish"
+          mkdir -p "$work"
+          for spec in '17748913767 held-calliopen-windows-x64-unsigned-factory 1539947 e06016f2b075b5622c3c9b789dd5392709850dc2aacbcb03f1919fed2e256d50 app' '17748667128 calliopen-windows-evidence 1282930 afe217bdf013567f55a1bf8de3c2cb0ea53e5c50c1c52e51a5dee9c28ff5e642 evidence'; do
+            read -r id name size digest stem <<< "$spec"
+            gh api "repos/$REPO/actions/artifacts/$id" | jq -e --argjson id "$id" --arg name "$name" --argjson size "$size" --arg digest "sha256:$digest" --arg source "$SOURCE" '.id==$id and .name==$name and .size_in_bytes==$size and .digest==$digest and .expired==false and .workflow_run.id==51538848737 and .workflow_run.head_sha==$source'
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > "$work/$stem.zip"
+            test "$(stat -c %s "$work/$stem.zip")" = "$size"
+            echo "$digest  $work/$stem.zip" | sha256sum -c -
+          done
+          python3 - "$work" <<'PY'
+          import pathlib,hashlib,struct,zipfile,sys,os
+          w=pathlib.Path(sys.argv[1]); name=os.environ['FILE']; sha=os.environ['SHA']; size=int(os.environ['BYTES'])
+          with zipfile.ZipFile(w/'app.zip') as z:
+              assert z.namelist()==[name] and z.getinfo(name).file_size==size
+              b=z.read(name)
+          assert len(b)==size and hashlib.sha256(b).hexdigest()==sha
+          assert b[:2]==b'MZ'
+          pe=struct.unpack_from('<I',b,60)[0]
+          assert b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+          assert struct.unpack_from('<H',b,pe+24)[0]==0x20b
+          assert struct.unpack_from('<II',b,pe+24+112+8*4)==(0,0)
+          with zipfile.ZipFile(w/'evidence.zip') as z:
+              assert len(z.namelist())==4 and set(z.namelist())=={'exact-identity.txt','initial.png','authored.png','reopened.png'}
+              actual=dict(line.split('=',1) for line in z.read('exact-identity.txt').decode('utf-8-sig').splitlines())
+              assert actual=={'source':os.environ['SOURCE'],'original':'53cefaa466e0e1cf720110d33f901822f68ed917','sha256':sha,'bytes':str(size),'architecture':'PE x64','signature':'NotSigned'}
+              assert all(z.read(p).startswith(b'\x89PNG\r\n\x1a\n') for p in ('initial.png','authored.png','reopened.png'))
+          (w/name).write_bytes(b)
+          print('Exact approved raw unsigned PE32+ x64 EXE verified:',len(b),sha)
+          PY
+      - name: Confirm no existing tag, draft or release and capture current latest
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/calliopen-publish"
+          for endpoint in "repos/$REPO/git/ref/tags/$TAG" "repos/$REPO/releases/tags/$TAG"; do
+            if gh api "$endpoint" > "$work/conflict.json" 2>"$work/conflict.err"; then
+              echo "Conflict at $endpoint: refusing overwrite" >&2; exit 1
+            fi
+            grep -q 'HTTP 404' "$work/conflict.err" || { cat "$work/conflict.err"; exit 1; }
+          done
+          # GET by tag omits drafts, so also enumerate authenticated releases.
+          gh api --paginate "repos/$REPO/releases?per_page=100" | jq -se --arg tag "$TAG" 'add | all(.tag_name!=$tag)'
+          if gh api "repos/$REPO/releases/latest" > "$work/latest-before.json" 2>"$work/latest-before.err"; then
+            jq -r '.id' "$work/latest-before.json" > "$work/latest-before"
+          else
+            grep -q 'HTTP 404' "$work/latest-before.err" || { cat "$work/latest-before.err"; exit 1; }
+            echo none > "$work/latest-before"
+          fi
+      - name: Create exact unique draft and verify uploaded direct bytes
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/calliopen-publish"
+          cat > "$work/notes.md" <<'EOF'
+          **Unsigned Windows x64 portable EXE — Calliopen offline guest factory.**
+          
+          Direct standalone Windows x64 executable; system Microsoft WebView2 runtime required. Windows Server 2022 hosted runtime was qualified using the actual native app. Authenticode status NotSigned; Windows SmartScreen may warn. This is not a signed installer, not an automatic desktop updater, and does not claim every Windows configuration. Factory release channel v1.0.0; underlying original native package version 0.1.0. Existing Android and other release channels remain unchanged.
+
+          Offline guest manuscript typing, Hardcover format and Title Page layout, edited title, dark theme and autosave survived normal close and re-open. App/WebView2 outbound traffic was blocked in the test. Existing app may attempt online resources when connected. Signed-in Google Drive/Somniel login/backend, AI, file import/export and desktop auto-updates are not qualified.
+
+          SHA-256: fb42e5bb10d223801d04b22c0dca1e539c190d63835fe4830505bf9a1b14f1f7
+          Size: 3,313,152 bytes.
+          Qualification: https://github.com/marcusdhaynes/Calliopen/actions/runs/51538848737/job/159282574298
+          Independent audit: https://github.com/marcusdhaynes/Calliopen/actions/runs/51540627734/job/159288429777
+          EOF
+          # Create only this approved new draft, no latest designation, no other release mutation.
+          gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$SOURCE" -f name='Calliopen Windows x64 — unsigned offline guest factory' -f body="$(cat "$work/notes.md")" -F draft=true -F prerelease=false -f make_latest=false > "$work/draft.json"
+          jq -e --arg tag "$TAG" --arg source "$SOURCE" '.draft==true and .tag_name==$tag and .target_commitish==$source and (.assets|length)==0' "$work/draft.json"
+          id="$(jq -r '.id' "$work/draft.json")"
+          upload="$(jq -r '.upload_url' "$work/draft.json" | cut -d'{' -f1)"
+          test "$upload" = "https://uploads.github.com/repos/$REPO/releases/$id/assets"
+          gh api -X POST "$upload?name=$FILE" -H 'Content-Type: application/octet-stream' --input "$work/$FILE" > "$work/asset.json"
+          jq -e --arg file "$FILE" --argjson size "$BYTES" --arg dig "sha256:$SHA" '.name==$file and .size==$size and .state=="uploaded" and .digest==$dig' "$work/asset.json"
+          aid="$(jq -r '.id' "$work/asset.json")"
+          gh api -H 'Accept: application/octet-stream' "repos/$REPO/releases/assets/$aid" > "$work/draft-download"
+          test "$(stat -c %s "$work/draft-download")" = "$BYTES"
+          echo "$SHA  $work/draft-download" | sha256sum -c -
+          gh api "repos/$REPO/releases/$id" | jq -e --arg tag "$TAG" --arg source "$SOURCE" --arg file "$FILE" --argjson aid "$aid" '.draft==true and .tag_name==$tag and .target_commitish==$source and (.assets|length)==1 and .assets[0].id==$aid and .assets[0].name==$file'
+          echo "$id" > "$work/id"
+          echo "$aid" > "$work/aid"
+      - name: Publish verified draft non-latest and verify actual public direct URL
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/calliopen-publish"
+          id="$(cat "$work/id")"
+          aid="$(cat "$work/aid")"
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -f make_latest=false > "$work/published.json"
+          url="https://github.com/$REPO/releases/download/$TAG/$FILE"
+          jq -e --arg tag "$TAG" --arg source "$SOURCE" --arg file "$FILE" --argjson aid "$aid" --argjson size "$BYTES" --arg dig "sha256:$SHA" --arg url "$url" '.draft==false and .tag_name==$tag and .target_commitish==$source and (.assets|length)==1 and .assets[0].id==$aid and .assets[0].name==$file and .assets[0].size==$size and .assets[0].digest==$dig and .assets[0].browser_download_url==$url' "$work/published.json"
+          gh api "repos/$REPO/git/ref/tags/$TAG" | jq -e --arg source "$SOURCE" '.object.type=="commit" and .object.sha==$source'
+          curl --fail --location --retry 4 --retry-delay 2 --proto '=https' -o "$work/public-download" "$url"
+          test "$(stat -c %s "$work/public-download")" = "$BYTES"
+          echo "$SHA  $work/public-download" | sha256sum -c -
+          if gh api "repos/$REPO/releases/latest" > "$work/latest-after.json" 2>"$work/latest-after.err"; then
+            jq -r '.id' "$work/latest-after.json" > "$work/latest-after"
+          else
+            grep -q 'HTTP 404' "$work/latest-after.err" || { cat "$work/latest-after.err"; exit 1; }
+            echo none > "$work/latest-after"
+          fi
+          cmp "$work/latest-before" "$work/latest-after"
+          printf 'PASS published exact unsigned factory only: %s\nRelease ID %s; asset ID %s; SHA256 %s bytes %s\n' "$url" "$id" "$aid" "$SHA" "$BYTES"
