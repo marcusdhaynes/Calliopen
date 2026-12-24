@@ -129,12 +129,12 @@ jobs:
           try {
             foreach ($program in @($exe)+$webviews) {
               $name='Calliopen isolated offline qualification '+[Guid]::NewGuid()
-              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress '0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/0' | Out-Null
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress Any | Out-Null
               $rule=Get-NetFirewallRule -DisplayName $name
               if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'offline gate not enabled' }
               $rules+=$name
             }
-            'App + all installed WebView2 executable paths have outbound blocked except IPv4 loopback (CDP).' 
+            'App + all installed WebView2 executable paths have all outbound firewall traffic blocked. Local CDP is a loopback-only inbound listener.' 
             foreach ($mode in 'author','verify-restart') {
               $p=Start-Process -FilePath $exe -PassThru -WorkingDirectory (Split-Path $exe)
               try {
@@ -160,8 +160,9 @@ jobs:
           path: ${{ runner.temp }}/calliopen-output/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: held-calliopen-windows-x64-unsigned-factory
           path: ${{ runner.temp }}/calliopen-single/Calliopen-windows-x64-unsigned-portable.exe
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 14
