@@ -1,0 +1,137 @@
+name: Calliopen exact Windows factory release HOLD (read only)
+on:
+  push:
+    branches: [verify/calliopen-windows-factory-release-hold]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: marcusdhaynes/Calliopen
+      SOURCE: 06b442dd5a8de055b3c89caa78038cea3a6a1a44
+      ORIGINAL: 53cefaa466e0e1cf720110d33f901822f68ed917
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Source ancestry and exact scoped updater guard
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor $env:SOURCE HEAD
+          if ($LASTEXITCODE) { throw 'candidate ancestry mismatch' }
+          $diff=@(git diff --name-only $env:SOURCE HEAD | Sort-Object)
+          $expect=@('.github/workflows/calliopen-windows-factory-hold.yml','windows-factory-qualification/PUBLICATION-HOLD.md') | Sort-Object
+          if (Compare-Object $diff $expect) { throw 'unexpected audit-branch changes' }
+          $candidateDiff=@(git diff --name-only $env:ORIGINAL $env:SOURCE | Sort-Object)
+          $candidateExpect=@('.github/workflows/calliopen-windows-offline-factory.yml','src/updates/updateCheck.ts','windows-factory-qualification/windows-proof.mjs') | Sort-Object
+          if (Compare-Object $candidateDiff $candidateExpect) { throw 'unexpected original app source differences' }
+          @'
+          import os,subprocess
+          former=subprocess.check_output(['git','show',os.environ['ORIGINAL']+':src/updates/updateCheck.ts'])
+          current=subprocess.check_output(['git','show',os.environ['SOURCE']+':src/updates/updateCheck.ts'])
+          needle=b'  const w = window as any;'
+          assert former.count(needle)==1
+          expected=former.replace(needle,b'  // Windows factory has no compatible signed desktop update channel; never offer an Android APK.\n  if (/Windows/i.test(window.navigator.userAgent)) return false;\n'+needle)
+          assert current==expected
+          print('PASS exact source guard only; no original writing/native/login app feature changes')
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'source key check failed' }
+      - name: Original successful qualification and public parity, exact immutable ZIP metadata/downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work="$env:RUNNER_TEMP/hold"
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          function Get-Api($endpoint) {
+            $j=gh api $endpoint
+            if ($LASTEXITCODE) { throw "API failed $endpoint" }
+            return ($j | ConvertFrom-Json)
+          }
+          $run=Get-Api "repos/$env:REPO/actions/runs/51538848737"
+          if ($run.id -ne 51538848737 -or $run.head_sha -ne $env:SOURCE -or $run.head_branch -ne 'verify/calliopen-windows-offline-factory' -or $run.status -ne 'completed' -or $run.conclusion -ne 'success') { throw 'qualification source/status mismatch' }
+          foreach ($jid in 159282574298,159282574734) {
+            $job=Get-Api "repos/$env:REPO/actions/jobs/$jid"
+            if ($job.run_id -ne 51538848737 -or $job.conclusion -ne 'success' -or $job.status -ne 'completed') { throw 'qualification job mismatch' }
+            $local="$work/job-$jid.txt"
+            cmd.exe /d /s /c "gh api repos/$env:REPO/actions/jobs/$jid/logs > `"$local`""
+            if ($LASTEXITCODE) { throw 'job logs fetch failed' }
+          }
+          $native=Get-Content "$work/job-159282574298.txt" -Raw
+          foreach ($line in @('PASS actual guest manuscript typing, native book format selection, drawer Title Page layout selection, edited book title and dark theme autosaved','PASS real offline Windows reopen retains authored manuscript, selected Hardcover/Title Page layout, edited title, dark theme','PASS exact offline local native application; real authoring + normal close/relaunch, hash preserved.','App + all installed WebView2 executable paths have all outbound firewall traffic blocked. Local CDP is a loopback-only inbound listener.','signature=NotSigned','sha256=fb42e5bb10d223801d04b22c0dca1e539c190d63835fe4830505bf9a1b14f1f7')) {
+            if ($native -notmatch ('(?m)^[0-9-]+T[0-9:.]+Z '+[regex]::Escape($line)+'\r?$')) { throw "Actual native output missing $line" }
+          }
+          $drift=Get-Content "$work/job-159282574734.txt" -Raw
+          if ($drift -notmatch '(?m)^[0-9-]+T[0-9:.]+Z canonical effective marcusdhaynes\.github\.io /Calliopen/ .*HTML exact True referenced app asset byte match True' -or $drift -notmatch '(?m)^[0-9-]+T[0-9:.]+Z custom effective calliopen\.com / .*referenced app asset byte match True') { throw 'canonical and custom actual drift evidence missing' }
+          $route=Get-Api "repos/$env:REPO/actions/runs/51538100836"
+          if ($route.head_sha -ne 'db3e055aaa46967bbee8ae0e4ea0f056511fe71c' -or $route.conclusion -ne 'success') { throw 'route source parity audit mismatch' }
+          $route_job=Get-Api "repos/$env:REPO/actions/jobs/159280154634"
+          if ($route_job.run_id -ne 51538100836 -or $route_job.conclusion -ne 'success') { throw 'route parity job mismatch' }
+          cmd.exe /d /s /c "gh api repos/$env:REPO/actions/jobs/159280154634/logs > `"$work/route.txt`""
+          if ($LASTEXITCODE) { throw 'route audit logs fetch failed' }
+          $routes=Get-Content "$work/route.txt" -Raw
+          if ($routes -notmatch '(?m)^[0-9-]+T[0-9:.]+Z ROUTE https://calliopen\.com/ .*normalized path-only HTML exact True asset match True' -or $routes -notmatch '(?m)^[0-9-]+T[0-9:.]+Z ROUTE https://www\.calliopen\.com/ .*normalized path-only HTML exact True asset match True') { throw 'actual apex/www path-only parity evidence missing' }
+          $specs=@(
+            @{id=17748913767; name='held-calliopen-windows-x64-unsigned-factory'; size=1539947; digest='e06016f2b075b5622c3c9b789dd5392709850dc2aacbcb03f1919fed2e256d50'; stem='app'},
+            @{id=17748667128; name='calliopen-windows-evidence'; size=1282930; digest='afe217bdf013567f55a1bf8de3c2cb0ea53e5c50c1c52e51a5dee9c28ff5e642'; stem='evidence'}
+          )
+          foreach ($s in $specs) {
+            $m=Get-Api "repos/$env:REPO/actions/artifacts/$($s.id)"
+            if ($m.id -ne $s.id -or $m.name -ne $s.name -or $m.size_in_bytes -ne $s.size -or $m.digest -ne ('sha256:'+$s.digest) -or $m.expired -or $m.workflow_run.id -ne 51538848737 -or $m.workflow_run.head_sha -ne $env:SOURCE) { throw 'artifact metadata mismatch' }
+            $zip="$work/$($s.stem).zip"
+            cmd.exe /d /s /c "gh api repos/$env:REPO/actions/artifacts/$($s.id)/zip > `"$zip`""
+            if ($LASTEXITCODE -or (Get-Item $zip).Length -ne $s.size -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $s.digest) { throw 'artifact ZIP mismatch' }
+            "PASS exact $($s.stem) ZIP $($s.digest)"
+          }
+      - name: Inspect raw exact PE and evidence without rebuild or execution
+        shell: pwsh
+        run: |
+          $env:AUDIT_WORK="$env:RUNNER_TEMP/hold"
+          @'
+          import hashlib,os,pathlib,struct,zipfile
+          w=pathlib.Path(os.environ['AUDIT_WORK'])
+          name='Calliopen-windows-x64-unsigned-portable.exe'
+          expected='fb42e5bb10d223801d04b22c0dca1e539c190d63835fe4830505bf9a1b14f1f7'
+          with zipfile.ZipFile(w/'app.zip') as z:
+              assert z.namelist()==[name] and z.getinfo(name).file_size==3313152
+              b=z.read(name)
+          assert len(b)==3313152 and hashlib.sha256(b).hexdigest()==expected
+          assert b[:2]==b'MZ'
+          pe=struct.unpack_from('<I',b,60)[0]
+          assert b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+          assert struct.unpack_from('<H',b,pe+24)[0]==0x20b
+          # PE32+ Certificate Table directory entry; unsigned means both offset and size zero.
+          assert struct.unpack_from('<II',b,pe+24+112+8*4)==(0,0)
+          with zipfile.ZipFile(w/'evidence.zip') as z:
+              assert len(z.namelist())==4 and set(z.namelist())=={'exact-identity.txt','initial.png','authored.png','reopened.png'},z.namelist()
+              actual=dict(line.split('=',1) for line in z.read('exact-identity.txt').decode('utf-8-sig').splitlines())
+              assert actual=={'source':os.environ['SOURCE'],'original':os.environ['ORIGINAL'],'sha256':expected,'bytes':'3313152','architecture':'PE x64','signature':'NotSigned'},actual
+              for p in ('initial.png','authored.png','reopened.png'):
+                  assert z.read(p).startswith(b'\x89PNG\r\n\x1a\n')
+          (w/name).write_bytes(b)
+          print('PASS exact PE32+ x64, unsigned certificate table, original evidence identity and screenshots, 3313152 bytes',expected)
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'exact artifact inspect failed' }
+          $exe="$env:AUDIT_WORK/Calliopen-windows-x64-unsigned-portable.exe"
+          $sig=(Get-AuthenticodeSignature $exe).Status
+          if ($sig -ne 'NotSigned') { throw "Unexpected Authenticode $sig" }
+          "PASS independent actual EXE Authenticode=$sig"
+      - name: Read-only unique version gate
+        shell: pwsh
+        run: |
+          $tag='windows-factory-v1.0.0-06b442d'
+          foreach ($endpoint in "repos/$env:REPO/git/ref/tags/$tag","repos/$env:REPO/releases/tags/$tag") {
+            $r=gh api $endpoint 2>&1
+            if ($LASTEXITCODE -eq 0) { throw 'Proposed tag or release already exists' }
+            if (($r|Out-String) -notmatch 'HTTP 404') { throw "Uncertain unique tag result $endpoint" }
+          }
+          # Check authenticated drafts as well as published releases.
+          $pages=gh api --paginate --slurp "repos/$env:REPO/releases?per_page=100"
+          if ($LASTEXITCODE) { throw 'release enumeration failed' }
+          $pageArrays=$pages | ConvertFrom-Json
+          foreach ($page in $pageArrays) { foreach ($r in $page) { if ($r.tag_name -eq $tag) { throw 'Proposed release (including draft) exists' } } }
+          'PASS held direct Windows unsigned factory exact verified; no release/tag write or updater claim.'
