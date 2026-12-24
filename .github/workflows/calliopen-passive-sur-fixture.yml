@@ -1,0 +1,17 @@
+name: Calliopen isolated passive SUR fixture
+on:
+  push:
+    branches: [verify/calliopen-passive-sur-v2]
+    paths: ['sur-v2-fixture/**', '.github/workflows/calliopen-passive-sur-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: sur-v2-fixture
+      - run: node --test sur-v2-fixture/fixture.test.mjs
