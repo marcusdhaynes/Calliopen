@@ -1,0 +1,22 @@
+# Calliopen signed-content v2 runtime preparation — held
+
+Base is current public main b8b87e5cc428333b7b3c90ade8e126f8da384918, not the outdated generic prototype. No build or release depends on this held directory. Real official package `com.marcusdhaynes.calliopen`, exact old catalog versionCode 1060 and current versionCode 1065, same existing Android certificate SHA-256 4af43b84ce9fe454490b04b7fbc6ce50bff98b506da04e3f229af1104f57f463. Android14 hosted exact signed .60→.65 upgrade actually retained a typed synthetic guest manuscript through force-stop/reopen ([qualification 52884000499](https://github.com/marcusdhaynes/Calliopen/actions/runs/52884000499)). Any future candidate must exceed versionCode 1065 and every actually distributed successor, preserve the exact package/cert and legacy default WebView profile/origin `http://tauri.localhost`, never clear local storage/cookies, and never replace user manuscript data.
+
+## Credential-bearing executable content gate
+
+Current source has no actual AI/Gemini client or server call (only unused dependency declaration and Vite injected `process.env.GEMINI_API_KEY` configuration). Remove the unused `loadEnv`/define injection. The exact baseline clean production Vite build from b8b87e5 generated 3 files. The modified config build, with fake Gemini and service-role canaries in both actual process environment and a fixture-only .env.production, produced **byte-identical** output; not one sentinel byte appeared. Public source has only .env.example; no live credentials were read or embedded.
+
+Exact tested clean output:
+- index.html: 19eb0f10bd3fed1e606c2633b7c099b06739805970a44655a3b5389277f4aa61
+- assets/index-CsmPFn23.css: d5e15338debdb4b7f3ca9fbe702a57cf11c995516acf9fafd2f1843b80dc92ca
+- assets/index-OUI_Gz4w.js: e65a92097ab74167996b5eed0f30953c5f64a65b445c14f85325777e5adc3dff
+
+Before actual executable publication, independently qualify the exact deterministic current source/build artifact in a credential-free isolated environment. If AI functionality is added later, it must use an authorized server-managed app-specific route; never introduce a client API credential. Existing public Firebase project configuration is not a service-role key and is preserved; do not migrate existing auth/Drive/cloud or shared DB as part of the updater. This patch does not activate executable publication or any AI route.
+
+## Held Android candidate
+
+Release runtime intentionally hard-disabled even with any disposable pin. App-specific P-256 key ID calliopen-sur-2026-1 and fixed HTTPS /Calliopen/sur-v2/stable.json plus exact objects origin, independent v2 state/slots, deny shared legacy/MeTABolic/reviewed other-app pins. No private key anywhere; independent production key custody, history and publisher not provisioned.
+
+Verified declared payload lengths/streamed SHA-256, strict resume and transfer atomics, dynamic real disk reserve, next-start immutable slot and recovery of fully proven crash-published slot; no fixed payload or cellular eligibility ceiling. Signed dynamic static inventory is constrained to exact source-root index.html and safe Vite assets paths, with metadata count/path/size integer safeguards, no traversal/duplicate/nested conflict/symlink, no arbitrary root/service worker/native code/data. No mixed downloaded/factory resources. Pure Java disposable fixtures passed 32MiB streamed under 16MiB heap, integrity/resume/disk guards, app pin separation, and safe asset policy.
+
+The Java WebView prototype retains original local origin and default profile, scoped file picker and rejects unexpected permissions. External links stay outside native local context. **Android build, app feature parity and native OAuth/Drive/export callbacks are not yet qualified**; do not publish this prototype. Exact APK upgrade and local manuscript evidence described above qualifies old/current legacy releases only, not this new receiver. Tests still required: actual Android14/16 same-signer candidate upgrade retaining synthetic guest and signed-in scoped synthetic data/format/theme/Drive state without credentials, real page/router/asset/renderer, native OAuth/return and file chooser/import/export (including blob download) equivalence, then disposable app-specific signed content health/restart/rollback and 304/delta; no real accounts/private manuscripts or live production state. Native binary signer and production content key are distinct. Current live apps stay untouched.
