@@ -55,30 +55,74 @@ ui_dump(){
  done
  echo "BLOCKED: UiAutomator root remained unavailable after foreground settling"; return 3
 }
-marker="SyntheticCalliopenMigrationNote"
+marker="Synthetic Calliopen Note 8624"
+capture(){
+ adb exec-out screencap -p > "$tmp/screen.png"
+ tesseract "$tmp/screen.png" stdout --psm 11 2>/dev/null > "$tmp/visible.txt" || true
+}
+diagnose(){
+ echo "Only synthetic offline fixture screen visible text:"
+ cat "$tmp/visible.txt" || true
+ if test -s "$tmp/ui.xml"; then python3 - "$tmp/ui.xml" <<'PY'
+import sys,xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter('node'):
+ if n.get('text') or n.get('content-desc') or n.get('class') in ('android.widget.EditText','android.webkit.WebView'):
+  print(n.get('class'),n.get('bounds'),n.get('text','')[:100],n.get('content-desc','')[:100])
+PY
+ fi
+}
+verify_editor(){
+ ui_dump || true
+ capture
+ if grep -Fq "$marker" "$tmp/ui.xml" 2>/dev/null; then return 0; fi
+ if python3 - "$tmp/visible.txt" <<'PY'
+import sys,re
+s=re.sub(r'[^a-z0-9]','',open(sys.argv[1]).read().lower());raise SystemExit(0 if 'syntheticcalliopennote8624' in s else 1)
+PY
+ then return 0; fi
+ diagnose
+ echo "BLOCKED: synthetic manuscript retention not visibly established"; return 3
+}
 seed_editor(){
  ui_dump
- read -r x y < <(python3 - "$tmp/ui.xml" <<'PY'
+ capture
+ # The exact .60 source renders a guest Notebook/Outline writing desk with a
+ # paper textarea. Prefer an actual accessible edit control. If WebView omits
+ # it, accept only a source-confirmed visible paper color and independent OCR
+ # brand/layout evidence, never a guessed screen coordinate.
+ read -r x y < <(python3 - "$tmp/ui.xml" "$tmp/screen.png" "$tmp/visible.txt" <<'PY'
 import sys,xml.etree.ElementTree as ET,re
-xs=[]
-for n in ET.parse(sys.argv[1]).iter("node"):
- if n.get("class")!="android.widget.EditText" or n.get("password")=="true":continue
- p=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
- if len(p)==4 and p[2]-p[0]>300 and p[3]-p[1]>140: xs.append(((p[2]-p[0])*(p[3]-p[1]),(p[0]+p[2])//2,(p[1]+p[3])//2))
-if not xs:raise SystemExit("BLOCKED: visible local manuscript editor not identified")
+from PIL import Image
+xs=[]; tree=ET.parse(sys.argv[1]); text=open(sys.argv[3]).read().lower()
+for n in tree.iter('node'):
+ if n.get('class')!='android.widget.EditText' or n.get('password')=='true': continue
+ p=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
+ if len(p)==4 and p[2]-p[0]>100 and p[3]-p[1]>80 and not any(k in (n.get('content-desc','')+' '+n.get('text','')).lower() for k in ['email','username','password','search','login']):
+  xs.append(((p[2]-p[0])*(p[3]-p[1]),(p[0]+p[2])//2,(p[1]+p[3])//2))
 xs.sort(reverse=True)
-if len(xs)>1 and xs[0][0]==xs[1][0]:raise SystemExit("BLOCKED: ambiguous manuscript editor")
-print(xs[0][1],xs[0][2])
+if xs and (len(xs)==1 or xs[0][0]>xs[1][0]): print(xs[0][1],xs[0][2]);raise SystemExit(0)
+access=' '.join((n.get('text','')+' '+n.get('content-desc','')).lower() for n in tree.iter('node'))
+if 'calliopen' not in (text+' '+access) or not any(k in text+' '+access for k in ('notebook','outline')):
+ raise SystemExit('BLOCKED: actual guest writing desk not established')
+im=Image.open(sys.argv[2]).convert('RGB'); w,h=im.size
+# Exact light paper #fdfbf7; exclude top controls and page edges. Sample each
+# candidate square to require a genuine broad uniform paper region.
+pix=im.load(); candidates=[]
+for y in range(int(h*.23),int(h*.70),24):
+ for x in range(int(w*.25),int(w*.75),24):
+  vals=[pix[i,j] for j in range(y-24,y+25,6) for i in range(x-24,x+25,6)]
+  frac=sum(max(abs(r-253),abs(g-251),abs(b-247))<=12 for r,g,b in vals)/len(vals)
+  if frac>.86:candidates.append((frac,-abs(x-w*.5)-abs(y-h*.36),x,y))
+if not candidates:raise SystemExit('BLOCKED: visible writing paper not identified')
+_,_,x,y=max(candidates);print(x,y)
 PY
-)
+ ) || { diagnose; return 3; }
  adb shell input tap "$x" "$y"
- adb shell input text "$marker"
- sleep 4
- adb shell input keyevent KEYCODE_BACK
- ui_dump
- grep -Fq "$marker" "$tmp/ui.xml" || { echo "BLOCKED: typed synthetic manuscript not visibly established"; exit 3; }
+ sleep 2
+ adb shell input text 'Synthetic%sCalliopen%sNote%s8624'
+ sleep 5
+ verify_editor
 }
-verify_editor(){ ui_dump; grep -Fq "$marker" "$tmp/ui.xml" || { echo "BLOCKED: synthetic manuscript retention not visibly established"; exit 3; }; }
 first=$(install_info);test -n "$first"
 launch
 seed_editor
