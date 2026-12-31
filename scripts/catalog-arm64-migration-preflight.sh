@@ -40,9 +40,31 @@ activity(){ adb shell cmd package resolve-activity --brief "$pkg"|tr -d '\r'|tai
 launch(){
  adb shell input keyevent KEYCODE_WAKEUP
  adb shell wm dismiss-keyguard || true
+ # The disposable Google APIs emulator's Pixel Launcher ANR obscured the
+ # signed app in prior runs; stop only the observed launcher package.
+ home=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1)
+ case "$home" in com.google.android.apps.nexuslauncher/*) adb shell am force-stop com.google.android.apps.nexuslauncher;; esac
  adb shell am start -W -n "$(activity)"|grep -q 'Status: ok'
  for i in $(seq 1 15); do
-  if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -Fq "$pkg"; then sleep 10; adb shell pidof "$pkg" | grep -Eq '[0-9]'; return 0; fi
+  if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -Fq "$pkg"; then
+   sleep 8
+   if ui_dump && grep -Fq "Pixel Launcher isn't responding" "$tmp/ui.xml"; then
+    read -r x y < <(python3 - "$tmp/ui.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+nodes=[n for n in ET.parse(sys.argv[1]).iter('node') if n.get('class')=='android.widget.Button' and n.get('text')=='Close app']
+if len(nodes)!=1:raise SystemExit('Launcher ANR dismissal ambiguous')
+a,b,c,d=map(int,re.findall(r'\d+',nodes[0].get('bounds','')))
+print((a+c)//2,(b+d)//2)
+PY
+    ) || return 3
+    adb shell input tap "$x" "$y"
+    adb shell am force-stop com.google.android.apps.nexuslauncher
+    adb shell am start -W -n "$(activity)"|grep -q "Status: ok"
+    continue
+   fi
+   adb shell pidof "$pkg" | grep -Eq '[0-9]'
+   return 0
+  fi
   sleep 3
  done
  echo "BLOCKED: Calliopen not foreground"; return 3
