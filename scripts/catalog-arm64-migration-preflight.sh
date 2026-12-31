@@ -10,7 +10,7 @@ abi=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
 pkg=com.marcusdhaynes.calliopen; repo=Calliopen; old=v0.1.60; new=v0.1.65; file=Calliopen-Android.apk; oldcode=1060; newcode=1065; oldsha=81df51f0a8dcfe73f4ead0fbbddbd999f24718429e3ced14b33f1a6b6d16d734; newsha=b3d7f7152946d114eda5eced308ab2f0898790452a425a6eec3f0793c51c0150;cert=4af43b84ce9fe454490b04b7fbc6ce50bff98b506da04e3f229af1104f57f463
 test -z "$(adb shell pm list packages "$pkg" | tr -d '\r')"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rc=$?; if [ "$rc" != 0 ]; then adb exec-out screencap -p > "$tmp/fixture-failure.png" 2>/dev/null || true; if command -v tesseract >/dev/null; then tesseract "$tmp/fixture-failure.png" stdout 2>/dev/null || true; fi; fi; rm -rf "$tmp"; exit "$rc"' EXIT
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
 tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)
 for n in old new; do
@@ -37,8 +37,24 @@ adb shell settings put system user_rotation 1
 adb install "$tmp/old.apk"
 install_info(){ adb shell dumpsys package "$pkg"|tr -d '\r'|sed -n 's/^ *firstInstallTime=//p'|head -1; }
 activity(){ adb shell cmd package resolve-activity --brief "$pkg"|tr -d '\r'|tail -1; }
-launch(){ adb shell am start -W -n "$(activity)"|grep -q 'Status: ok'; sleep 4; adb shell pidof "$pkg"|grep -Eq '[0-9]'; }
-ui_dump(){ adb shell uiautomator dump /sdcard/calliopen-preflight.xml >/dev/null; adb pull /sdcard/calliopen-preflight.xml "$tmp/ui.xml" >/dev/null; }
+launch(){
+ adb shell input keyevent KEYCODE_WAKEUP
+ adb shell wm dismiss-keyguard || true
+ adb shell am start -W -n "$(activity)"|grep -q 'Status: ok'
+ for i in $(seq 1 15); do
+  if adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -Fq "$pkg"; then sleep 10; adb shell pidof "$pkg" | grep -Eq '[0-9]'; return 0; fi
+  sleep 3
+ done
+ echo "BLOCKED: Calliopen not foreground"; return 3
+}
+ui_dump(){
+ for i in $(seq 1 10); do
+  adb shell rm -f /sdcard/calliopen-preflight.xml
+  if adb shell uiautomator dump /sdcard/calliopen-preflight.xml >/dev/null 2>&1 && adb pull /sdcard/calliopen-preflight.xml "$tmp/ui.xml" >/dev/null 2>&1 && grep -q '<node ' "$tmp/ui.xml"; then return 0; fi
+  sleep 3
+ done
+ echo "BLOCKED: UiAutomator root remained unavailable after foreground settling"; return 3
+}
 marker="SyntheticCalliopenMigrationNote"
 seed_editor(){
  ui_dump
