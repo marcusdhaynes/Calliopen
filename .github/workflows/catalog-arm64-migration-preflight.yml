@@ -1,0 +1,32 @@
+name: Public Calliopen APK migration preflight (isolated)
+on:
+  push:
+    branches: [verify/catalog-arm64-migration-preflight-20261230]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'marcusdhaynes/Calliopen' && github.ref == 'refs/heads/verify/catalog-arm64-migration-preflight-20261230'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools build-tools;35.0.0'
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native bridge ARM64 capability and exact offline old-to-current public APK migration
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash scripts/catalog-arm64-migration-preflight.sh
